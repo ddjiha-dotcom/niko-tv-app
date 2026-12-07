@@ -363,12 +363,23 @@ jobs:
           NIKO_EOF_7F3A
           cp background_2.jpg app/src/main/assets/bg.jpg
           cp logo_2.png app/src/main/assets/logo.png
+          echo "=== ASSETS AFTER CP ==="
+          ls -la app/src/main/assets
+          du -b app/src/main/assets/* || true
       - name: Napravi QR (korisnička zona)
         run: |
           sudo apt-get update && sudo apt-get install -y qrencode
           qrencode -o app/src/main/assets/qr.png -s 12 -m 1 "http://niko-soft.app/abcgaming"
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          echo "=== ASSETS BEFORE BUILD ==="
+          ls -la app/src/main/assets || true
+          gradle clean assembleDebug --no-daemon --no-build-cache --rerun-tasks --stacktrace
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          echo "=== APK SIZE ==="; stat -c%s "$APK"
+          echo "=== APK ENTRIES ==="; unzip -l "$APK"
+          if ! unzip -l "$APK" | grep -q "assets/bg.jpg"; then echo "GRESKA: assets nisu u APK"; exit 1; fi
+          echo "=== ASSETS OK U APK ==="
       - uses: actions/upload-artifact@v4
         with:
           name: NiKoTV-apk
