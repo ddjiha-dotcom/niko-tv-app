@@ -43,8 +43,8 @@ jobs:
                   applicationId 'app.nikosoft.tv'
                   minSdk 21
                   targetSdk 34
-                  versionCode 1
-                  versionName '1.0'
+                  versionCode 2
+                  versionName '1.1'
               }
               buildTypes { release { minifyEnabled false } }
               compileOptions {
@@ -135,6 +135,19 @@ jobs:
                   // zatamnjenje za kontrast
                   p.setShader(null); p.setColor(Color.argb(120, 4, 6, 10)); c.drawRect(0, 0, w, h, p);
 
+                  // ABC GAMING logo u pozadini (veliki vodeni žig iza svega)
+                  p.setShader(null);
+                  p.setTypeface(bold);
+                  p.setTextAlign(Paint.Align.CENTER);
+                  String wm = "ABC GAMING";
+                  float ts = h * 0.19f;
+                  p.setTextSize(ts);
+                  float tw = p.measureText(wm);
+                  float maxw = w * 0.92f;
+                  if (tw > maxw) { ts = ts * maxw / tw; p.setTextSize(ts); }
+                  p.setColor(Color.argb(30, 139, 108, 255));
+                  c.drawText(wm, w / 2f, h * 0.5f + ts * 0.35f, p);
+
                   // gornji naziv (gradijent)
                   p.setTypeface(bold); p.setTextAlign(Paint.Align.CENTER);
                   float topSize = h * 0.045f;
@@ -166,11 +179,12 @@ jobs:
                   p.setColor(accent);
                   c.drawText(pill, w / 2f, py + ph * 0.68f, p);
 
-                  // podnožje
-                  p.setColor(Color.rgb(120, 140, 160));
-                  p.setTypeface(norm);
-                  p.setTextSize(h * 0.028f);
-                  c.drawText("Powered by NiKo", w / 2f, h * 0.94f, p);
+                  // podnožje – dobrodošlica
+                  p.setShader(null);
+                  p.setColor(Color.rgb(190, 205, 225));
+                  p.setTypeface(bold);
+                  p.setTextSize(h * 0.032f);
+                  c.drawText("Dobrodošli u ABC Gaming!", w / 2f, h * 0.94f, p);
               }
 
               private void blob(Canvas c, float cx, float cy, float r, int col) {
