@@ -361,8 +361,8 @@ jobs:
               }
           }
           NIKO_EOF_7F3A
-          cp background.jpg app/src/main/assets/bg.jpg
-          cp logo.png app/src/main/assets/logo.png
+          cp background_2.jpg app/src/main/assets/bg.jpg
+          cp logo_2.png app/src/main/assets/logo.png
       - name: Napravi QR (korisnička zona)
         run: |
           sudo apt-get update && sudo apt-get install -y qrencode
