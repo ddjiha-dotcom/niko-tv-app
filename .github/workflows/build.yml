@@ -8,6 +8,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
@@ -16,7 +17,7 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
       - name: Napravi projekat
         run: |
-          mkdir -p app/src/main/java/app/nikosoft/tv
+          mkdir -p app/src/main/java/app/nikosoft/tv app/src/main/assets
           cat > settings.gradle <<'NIKO_EOF_7F3A'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement {
@@ -43,8 +44,8 @@ jobs:
                   applicationId 'app.nikosoft.tv'
                   minSdk 21
                   targetSdk 34
-                  versionCode 2
-                  versionName '1.1'
+                  versionCode 3
+                  versionName '1.3'
               }
               buildTypes { release { minifyEnabled false } }
               compileOptions {
@@ -86,112 +87,126 @@ jobs:
           package app.nikosoft.tv;
 
           import android.content.Context;
+          import android.graphics.Bitmap;
           import android.graphics.Canvas;
           import android.graphics.Color;
-          import android.graphics.LinearGradient;
           import android.graphics.Paint;
-          import android.graphics.RadialGradient;
-          import android.graphics.Shader;
+          import android.graphics.Rect;
+          import android.graphics.RectF;
           import android.graphics.Typeface;
           import android.view.View;
 
-          /** Crta ABC „zaključan" ekran: aurora pozadina + naslov, veliki tekst, podnaslov. */
+          import java.util.ArrayList;
+
+          /** ABC GAMING ekran: pozadinska slika (carbon/neon) + logo (blago „diše“) + naslov, poruka, QR, verzija, footer. */
           public class LockView extends View {
 
-              public static final int GREEN = Color.rgb(67, 224, 138);
-              public static final int BLUE  = Color.rgb(56, 200, 255);
-              public static final int RED   = Color.rgb(255, 107, 120);
-              private static final int A1 = Color.rgb(139, 108, 255);
-              private static final int A2 = Color.rgb(56, 200, 255);
-              private static final int A3 = Color.rgb(255, 216, 74);
+              public static final int RED   = Color.rgb(255, 77, 94);
+              public static final int WHITE = Color.rgb(255, 255, 255);
+              public static final int BLUE  = Color.rgb(90, 200, 255);
 
               private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+              private final Paint img = new Paint(Paint.FILTER_BITMAP_FLAG);
               private final Typeface bold = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD);
               private final Typeface norm = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL);
 
-              private String top = "ABC GAMING";
-              private String big = "VREME ISTEKLO";
-              private String sub = "Javite se na pult za dopunu";
-              private String pill = "";
-              private int accent = RED;
-              private boolean mono = false;
+              private Bitmap bg, logo, qr;
+              private final long t0 = System.currentTimeMillis();
 
-              public LockView(Context c) { super(c); }
+              private String big = "Dobrodošli!";
+              private String sub = "";
+              private int accent = WHITE;
+              private boolean showQr = true;
+              private String version = "NiKo TV  v1.3";
 
-              public void set(String top, String big, String sub, int accent, boolean mono) {
-                  this.top = top; this.big = big; this.sub = sub; this.accent = accent; this.mono = mono;
-                  this.pill = mono ? "U IGRI" : (accent == GREEN ? "SPREMNO" : "ZAKLJUČANO");
+              public LockView(Context c, Bitmap bg, Bitmap logo, Bitmap qr) {
+                  super(c);
+                  this.bg = bg; this.logo = logo; this.qr = qr;
+              }
+
+              public void set(String big, String sub, int accent, boolean showQr) {
+                  this.big = big; this.sub = sub; this.accent = accent; this.showQr = showQr;
                   invalidate();
               }
 
               @Override protected void onDraw(Canvas c) {
                   int w = getWidth(), h = getHeight();
-                  // tamna pozadina
-                  p.setShader(null); p.setColor(Color.rgb(6, 8, 12)); c.drawRect(0, 0, w, h, p);
-                  // aurora mrlje
-                  blob(c, w * 0.25f, h * 0.30f, w * 0.38f, A1);
-                  blob(c, w * 0.78f, h * 0.28f, w * 0.38f, A2);
-                  blob(c, w * 0.55f, h * 0.88f, w * 0.42f, A3);
-                  // zatamnjenje za kontrast
-                  p.setShader(null); p.setColor(Color.argb(120, 4, 6, 10)); c.drawRect(0, 0, w, h, p);
+                  if (w == 0 || h == 0) return;
 
-                  // ABC GAMING logo u pozadini (veliki vodeni žig iza svega)
-                  p.setShader(null);
-                  p.setTypeface(bold);
+                  // pozadina (centerCrop) ili tamna rezerva
+                  if (bg != null) {
+                      int bw = bg.getWidth(), bh = bg.getHeight();
+                      float scale = Math.max((float) w / bw, (float) h / bh);
+                      float cw = w / scale, ch = h / scale;
+                      float sx = (bw - cw) / 2f, sy = (bh - ch) / 2f;
+                      c.drawBitmap(bg, new Rect((int) sx, (int) sy, (int) (sx + cw), (int) (sy + ch)), new RectF(0, 0, w, h), img);
+                  } else {
+                      p.setShader(null); p.setColor(Color.rgb(10, 5, 6)); c.drawRect(0, 0, w, h, p);
+                  }
+                  // blagi veo za čitljivost u centru
+                  p.setShader(null); p.setColor(Color.argb(70, 6, 3, 5)); c.drawRect(0, h * 0.22f, w, h * 0.80f, p);
+
+                  // logo – „disanje“ (skaliranje) + top-centar
+                  if (logo != null) {
+                      float ph = (System.currentTimeMillis() - t0) / 1000f;
+                      float s = 1f + 0.025f * (float) Math.sin(ph * 1.6f);
+                      float lw = h * 0.30f * s, lh = lw * logo.getHeight() / logo.getWidth();
+                      float lx = (w - lw) / 2f, ly = h * 0.07f - (lh - h * 0.30f) / 2f;
+                      c.drawBitmap(logo, null, new RectF(lx, ly, lx + lw, ly + lh), img);
+                      postInvalidateDelayed(40);
+                  }
+
                   p.setTextAlign(Paint.Align.CENTER);
-                  String wm = "ABC GAMING";
-                  float ts = h * 0.19f;
-                  p.setTextSize(ts);
-                  float tw = p.measureText(wm);
-                  float maxw = w * 0.92f;
-                  if (tw > maxw) { ts = ts * maxw / tw; p.setTextSize(ts); }
-                  p.setColor(Color.argb(30, 139, 108, 255));
-                  c.drawText(wm, w / 2f, h * 0.5f + ts * 0.35f, p);
 
-                  // gornji naziv (gradijent)
-                  p.setTypeface(bold); p.setTextAlign(Paint.Align.CENTER);
-                  float topSize = h * 0.045f;
-                  p.setTextSize(topSize);
-                  p.setShader(new LinearGradient(w * 0.3f, 0, w * 0.7f, 0, A1, A2, Shader.TileMode.CLAMP));
-                  c.drawText(top, w / 2f, h * 0.16f, p);
-                  p.setShader(null);
-
-                  // veliki tekst
-                  p.setColor(accent);
-                  float bigSize = mono ? h * 0.20f : h * 0.14f;
-                  p.setTextSize(bigSize);
-                  p.setTypeface(bold);
+                  // veliki naslov
+                  p.setShader(null); p.setColor(accent); p.setTypeface(bold);
+                  p.setTextSize(h * 0.115f);
                   c.drawText(big, w / 2f, h * 0.52f, p);
 
-                  // podnaslov
-                  p.setColor(Color.rgb(220, 230, 240));
-                  p.setTypeface(norm);
-                  p.setTextSize(h * 0.045f);
-                  c.drawText(sub, w / 2f, h * 0.64f, p);
+                  // poruka (prelom u više redova po širini)
+                  p.setColor(Color.rgb(238, 220, 224)); p.setTypeface(norm);
+                  p.setTextSize(h * 0.040f);
+                  ArrayList<String> lines = wrap(sub, w * 0.78f);
+                  float ly = h * 0.62f;
+                  for (String ln : lines) { c.drawText(ln, w / 2f, ly, p); ly += h * 0.052f; }
 
-                  // pilula
-                  p.setTypeface(bold);
-                  p.setTextSize(h * 0.035f);
-                  float pw = p.measureText(pill) + h * 0.06f;
-                  float px = (w - pw) / 2f, py = h * 0.72f, ph = h * 0.075f;
-                  p.setColor(Color.argb(40, 255, 255, 255));
-                  c.drawRoundRect(px, py, px + pw, py + ph, ph / 2, ph / 2, p);
-                  p.setColor(accent);
-                  c.drawText(pill, w / 2f, py + ph * 0.68f, p);
+                  // QR dole-desno + natpis
+                  if (showQr && qr != null) {
+                      float qs = h * 0.20f, qx = w - h * 0.055f - qs, qy = h - h * 0.085f - qs;
+                      float pad = h * 0.012f;
+                      p.setColor(Color.rgb(255, 255, 255));
+                      c.drawRoundRect(qx - pad, qy - pad, qx + qs + pad, qy + qs + pad + h * 0.042f, pad, pad, p);
+                      c.drawBitmap(qr, null, new RectF(qx, qy, qx + qs, qy + qs), img);
+                      p.setColor(Color.rgb(20, 20, 24)); p.setTypeface(bold); p.setTextSize(h * 0.024f);
+                      c.drawText("Naruči igru", qx + qs / 2f, qy + qs + h * 0.030f, p);
+                  }
 
-                  // podnožje – dobrodošlica
-                  p.setShader(null);
-                  p.setColor(Color.rgb(190, 205, 225));
-                  p.setTypeface(bold);
-                  p.setTextSize(h * 0.032f);
-                  c.drawText("Dobrodošli u ABC Gaming!", w / 2f, h * 0.94f, p);
+                  // verzija gore-desno
+                  p.setColor(Color.argb(220, 230, 170, 170)); p.setTypeface(norm);
+                  p.setTextSize(h * 0.030f); p.setTextAlign(Paint.Align.RIGHT);
+                  c.drawText(version, w - h * 0.03f, h * 0.06f, p);
+
+                  // footer
+                  p.setTextAlign(Paint.Align.CENTER);
+                  p.setColor(Color.rgb(210, 165, 170)); p.setTextSize(h * 0.030f);
+                  c.drawText("Powered by Ni&Ko Software   ·   www.niko-soft.app", w / 2f, h * 0.955f, p);
               }
 
-              private void blob(Canvas c, float cx, float cy, float r, int col) {
-                  p.setShader(new RadialGradient(cx, cy, r, Color.argb(150, Color.red(col), Color.green(col), Color.blue(col)),
-                          Color.argb(0, Color.red(col), Color.green(col), Color.blue(col)), Shader.TileMode.CLAMP));
-                  c.drawCircle(cx, cy, r, p);
-                  p.setShader(null);
+              private ArrayList<String> wrap(String text, float maxW) {
+                  ArrayList<String> out = new ArrayList<>();
+                  if (text == null || text.isEmpty()) return out;
+                  for (String para : text.split("\n")) {
+                      String[] words = para.split(" ");
+                      StringBuilder cur = new StringBuilder();
+                      for (String word : words) {
+                          String test = cur.length() == 0 ? word : cur + " " + word;
+                          if (p.measureText(test) > maxW && cur.length() > 0) {
+                              out.add(cur.toString()); cur = new StringBuilder(word);
+                          } else cur = new StringBuilder(test);
+                      }
+                      if (cur.length() > 0) out.add(cur.toString());
+                  }
+                  return out;
               }
           }
           NIKO_EOF_7F3A
@@ -203,6 +218,8 @@ jobs:
           import android.content.Context;
           import android.content.Intent;
           import android.content.IntentFilter;
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
           import android.os.Build;
           import android.os.Bundle;
           import android.os.Handler;
@@ -210,42 +227,49 @@ jobs:
           import android.view.View;
           import android.view.WindowManager;
 
+          import java.io.InputStream;
+
           /**
-           * NiKo TV – ekran „zaključano" preko celog ekrana na Android TV boksu (MX10 i sl.).
+           * NiKo TV – ABC GAMING ekran na Android TV boksu (MX10 i sl.).
            *
            * NiKo pult upravlja preko ADB-a (bez interneta na boksu):
-           *   Zaključaj:  am start -n app.nikosoft.tv/.Zakljucano [--es stanje free|expired|play] [--es pc PS5-1] [--ei sek 1830]
-           *   Otključaj:  am broadcast -a app.nikosoft.tv.OTKLJUCAJ -p app.nikosoft.tv
+           *   am start -n app.nikosoft.tv/.Zakljucano --es stanje free|expired|locked|play --es pc "SONY 1" --es sk "<ključ>" [--ei sek 1830] [--es poruka "..."]
            *
            * Stanja:
-           *   free     -> "SLOBODNO" (javi se na pult)
-           *   expired  -> "VREME ISTEKLO"
-           *   play     -> odbrojavanje preostalog vremena (sek), prelazi u "VREME ISTEKLO" na 0
+           *   free     -> "Dobrodošli!" (standby, stalno)
+           *   expired  -> "VREME ISTEKLO" (stoji 2 min, pa se sam vrati na Dobrodošli)
+           *   locked   -> "<pc> ZAKLJUČANO SA PULTA" (dok radnik ne otključa)
+           *   play     -> odbrojavanje (sek)
            */
           public class Zakljucano extends Activity {
 
               public static final String OTKLJUCAJ = "app.nikosoft.tv.OTKLJUCAJ";
+              private static final long EXPIRE_MS = 2 * 60 * 1000; // 2 min
+              private static final String DEFAULT_MSG =
+                      "Javi se na pult ili pošalji rezervaciju iz korisničke zone preko QR koda koristeći nalog iz igraonice";
 
               private LockView view;
               private final Handler h = new Handler(Looper.getMainLooper());
               private BroadcastReceiver unlock;
-              private int sek = 0;
-              private String stanje = "expired";
+
+              private String stanje = "free";
               private String pc = "";
+              private String poruka = "";
+              private String sk = "";
+              private int sek = 0;
+              private String revertedSk = "";   // za koji sk je već istekao 2-min prikaz
+              private String armedSk = null;     // za koji sk je zakazan auto-povratak
 
               @Override protected void onCreate(Bundle b) {
                   super.onCreate(b);
-                  // preko svega, upali ekran, drži ga upaljenim
                   getWindow().addFlags(
                           WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON |
                           WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON |
                           WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
                           WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
-                  if (Build.VERSION.SDK_INT >= 27) {
-                      setShowWhenLocked(true);
-                      setTurnScreenOn(true);
-                  }
-                  view = new LockView(this);
+                  if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
+
+                  view = new LockView(this, asset("bg.jpg"), asset("logo.png"), asset("qr.png"));
                   setContentView(view);
                   immersive();
                   applyIntent(getIntent());
@@ -260,24 +284,43 @@ jobs:
                   h.post(tick);
               }
 
+              private Bitmap asset(String name) {
+                  try { InputStream in = getAssets().open(name); Bitmap bm = BitmapFactory.decodeStream(in); in.close(); return bm; }
+                  catch (Exception e) { return null; }
+              }
+
               @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); applyIntent(i); }
 
               private void applyIntent(Intent i) {
-                  if (i == null) return;
-                  String s = i.getStringExtra("stanje");
-                  if (s != null && !s.isEmpty()) stanje = s;
-                  String p = i.getStringExtra("pc");
-                  if (p != null) pc = p;
-                  int se = i.getIntExtra("sek", -1);
-                  if (se >= 0) sek = se;
+                  if (i != null) {
+                      String s = i.getStringExtra("stanje"); if (s != null && !s.isEmpty()) stanje = s;
+                      String p = i.getStringExtra("pc"); if (p != null) pc = p;
+                      String m = i.getStringExtra("poruka"); if (m != null) poruka = m;
+                      String k = i.getStringExtra("sk"); if (k != null) sk = k;
+                      int se = i.getIntExtra("sek", -1); if (se >= 0) sek = se;
+                  }
+                  // auto-povratak za "expired"
+                  if ("expired".equals(stanje)) {
+                      if (sk != null && sk.equals(revertedSk)) {
+                          stanje = "free"; // 2 min su prošla za ovu sesiju
+                      } else if (sk == null || !sk.equals(armedSk)) {
+                          armedSk = sk;
+                          h.removeCallbacks(revert);
+                          h.postDelayed(revert, EXPIRE_MS);
+                      }
+                  }
                   render();
               }
+
+              private final Runnable revert = new Runnable() {
+                  @Override public void run() { revertedSk = armedSk; stanje = "free"; render(); }
+              };
 
               private final Runnable tick = new Runnable() {
                   @Override public void run() {
                       if ("play".equals(stanje)) {
                           if (sek > 0) sek--;
-                          if (sek <= 0) stanje = "expired";
+                          if (sek <= 0) { stanje = "expired"; armedSk = sk; h.removeCallbacks(revert); h.postDelayed(revert, EXPIRE_MS); }
                           render();
                       }
                       h.postDelayed(this, 1000);
@@ -285,22 +328,20 @@ jobs:
               };
 
               private void render() {
-                  String title, sub;
-                  int color;
-                  if ("free".equals(stanje)) {
-                      title = "SLOBODNO"; sub = "Javi se na pult za igru"; color = LockView.GREEN;
+                  if ("locked".equals(stanje)) {
+                      view.set(pc.isEmpty() ? "ZAKLJUČANO" : pc, "Zaključano sa pulta — sačekajte osoblje", LockView.RED, false);
+                  } else if ("expired".equals(stanje)) {
+                      view.set("VREME ISTEKLO", "Javite se na pult za dopunu", LockView.RED, true);
                   } else if ("play".equals(stanje)) {
-                      title = fmt(sek); sub = "Preostalo vreme" + (pc.isEmpty() ? "" : "  ·  " + pc); color = LockView.BLUE;
-                      view.set(sub, title, "U IGRI · dobra igra!", color, true); return;
+                      view.set(fmt(sek), "U igri" + (pc.isEmpty() ? "" : "  ·  " + pc), LockView.BLUE, false);
                   } else {
-                      title = "VREME ISTEKLO"; sub = "Javite se na pult za dopunu"; color = LockView.RED;
+                      view.set("Dobrodošli!", (poruka != null && !poruka.isEmpty()) ? poruka : DEFAULT_MSG, LockView.WHITE, true);
                   }
-                  view.set(pc.isEmpty() ? "ABC GAMING" : pc, title, sub, color, false);
               }
 
               private static String fmt(int s) {
-                  int h = s / 3600, m = (s % 3600) / 60, ss = s % 60;
-                  return String.format("%02d:%02d:%02d", h, m, ss);
+                  int hh = s / 3600, m = (s % 3600) / 60, ss = s % 60;
+                  return String.format("%02d:%02d:%02d", hh, m, ss);
               }
 
               private void immersive() {
@@ -320,6 +361,12 @@ jobs:
               }
           }
           NIKO_EOF_7F3A
+          cp background.jpg app/src/main/assets/bg.jpg
+          cp logo.png app/src/main/assets/logo.png
+      - name: Napravi QR (korisnička zona)
+        run: |
+          sudo apt-get update && sudo apt-get install -y qrencode
+          qrencode -o app/src/main/assets/qr.png -s 12 -m 1 "http://niko-soft.app/abcgaming"
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
